@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣夜市文化大富翁 - Taiwan Night Market Tycoon</title>
+    <style>
+        :root {
+            --primary: #ff4757;
+            --secondary: #ffa502;
+            --dark: #2f3542;
+            --light: #f1f2f6;
+            --accent: #7bed9f;
+        }
+
+        body {
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            background-color: var(--dark);
+            color: var(--light);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        #game-container {
+            width: 95%;
+            max-width: 800px;
+            margin: 20px auto;
+            text-align: center;
+        }
+
+        /* 頂部資訊欄 */
+        .status-bar {
+            display: flex;
+            justify-content: space-around;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border: 2px solid var(--secondary);
+        }
+
+        /* 大富翁棋盤 */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            grid-template-rows: repeat(5, 1fr);
+            gap: 5px;
+            background: #57606f;
+            padding: 10px;
+            border-radius: 15px;
+            aspect-ratio: 1 / 1;
+            position: relative;
+        }
+
+        .cell {
+            background: white;
+            color: var(--dark);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.8rem;
+            padding: 5px;
+            position: relative;
+            font-weight: bold;
+            border: 2px solid transparent;
+        }
+
+        .cell.special { background: #ffeaa7; }
+        .cell.chance { background: #fab1a0; }
+        .cell.temple { background: #ff7675; color: white; }
+        .cell.food { background: #55efc4; }
+
+        .player {
+            width: 30px;
+            height: 30px;
+            background: var(--primary);
+            border: 3px solid white;
+            border-radius: 50%;
+            position: absolute;
+            transition: all 0.5s ease;
+            z-index: 10;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        /* 控制區 */
+        .controls {
+            margin-top: 20px;
+        }
+
+        button {
+            background: var(--secondary);
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            border-radius: 25px;
+            cursor: pointer;
+            color: var(--dark);
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+
+        button:hover { transform: scale(1.1); }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+
+        /* 彈出視窗 */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            color: var(--dark);
+            padding: 25px;
+            border-radius: 15px;
+            width: 85%;
+            max-width: 500px;
+            z-index: 100;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            text-align: left;
+        }
+
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 90;
+        }
+
+        .option-btn {
+            display: block;
+            width: 100%;
+            margin: 10px 0;
+            padding: 10px;
+            text-align: left;
+            background: #f1f2f6;
+            border-left: 5px solid var(--primary);
+            font-size: 1rem;
+        }
+
+        .word-tag {
+            display: inline-block;
+            background: #dfe6e9;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            margin: 2px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <h1>🏮 台灣夜市大富翁 🏮</h1>
+    <p>學習目標：中高級文化與語法應用</p>
+
+    <div class="status-bar">
+        <div>🍢 飽足感: <span id="fullness">0</span></div>
+        <div>📜 文化點數: <span id="culture">0</span></div>
+        <div>📍 位置: <span id="location">起點</span></div>
+    </div>
+
+    <div class="board" id="board">
+        <div id="player" class="player"></div>
+        </div>
+
+    <div class="controls">
+        <button id="dice-btn" onclick="rollDice()">🎲 擲骰子</button>
+        <p id="dice-result"></p>
+    </div>
+</div>
+
+<div class="modal-overlay" id="overlay"></div>
+<div class="modal" id="modal">
+    <h2 id="modal-title">標題</h2>
+    <div id="modal-content">內容</div>
+    <div id="modal-options"></div>
+</div>
+
+<script>
+    // 遊戲資料整合自課文 [cite: 3-9, 22-31, 60-65, 77-85]
+    const cellsData = [
+        { name: "起點", type: "special", desc: "準備好探索夜市了嗎？" },
+        { name: "滷肉飯", type: "food", desc: "傳統的台灣小吃 [cite: 80]", culture: 10, fullness: 20 },
+        { name: "基隆廟口", type: "temple", desc: "與奠濟宮有著密切關係 [cite: 4, 13]", question: "為什麼這裡會形成夜市？", options: ["信眾聚集帶動攤販 [cite: 15]", "政府規定的", "為了辦桌"], correct: 0 },
+        { name: "珍珠奶茶", type: "food", desc: "不但好喝，還可以分享 [cite: 63, 73]", culture: 5, fullness: 15 },
+        { name: "句型挑戰", type: "chance", desc: "請重組：夜市 / 不僅 / 飲食場所 / 是 [cite: 41]", options: ["夜市不僅是飲食場所 [cite: 41]", "飲食場所不僅是夜市"], correct: 0 },
+        { name: "臭豆腐", type: "food", desc: "味道特別，雖然聞起來臭但吃起來香 [cite: 63, 75]", culture: 10, fullness: 15 },
+        { name: "語言觀察", type: "chance", desc: "「苦」除了指味道，還可以指什麼？ [cite: 8]", options: ["人生的辛苦 [cite: 8]", "身體健康", "天氣很熱"], correct: 0 },
+        { name: "營養三明治", type: "food", desc: "基隆廟口的特色食物 [cite: 70]", culture: 5, fullness: 25 },
+        { name: "歷史痕跡", type: "temple", desc: "夜市小吃反映了哪些影響？ [cite: 6]", options: ["福建與日本影響 [cite: 6]", "美國影響", "歐洲影響"], correct: 0 },
+        { name: "句型挑戰", type: "chance", desc: "既然廟口很重要，為什麼還___它的文化？ [cite: 42]", options: ["忽略 [cite: 42]", "管理", "聚集"], correct: 0 },
+        { name: "雞排", type: "food", desc: "大家晚上很喜歡去吃的小吃 ", culture: 5, fullness: 30 },
+        { name: "奠濟宮", type: "temple", desc: "供奉開漳聖王，是信仰中心 [cite: 4]", culture: 20, fullness: 0 },
+        { name: "轉變挑戰", type: "chance", desc: "攤販從流動轉變為什麼？ [cite: 30]", options: ["固定攤位 [cite: 5]", "消失了", "變大餐廳"], correct: 0 },
+        { name: "烤香腸", type: "food", desc: "夜市熱鬧的象徵 [cite: 63, 83]", culture: 5, fullness: 15 },
+        { name: "觀光景點", type: "special", desc: "夜市不僅是消費空間，更重要的是？ [cite: 7]", options: ["文化記憶的延續 [cite: 7, 37]", "買便宜東西", "運動的地方"], correct: 0 },
+        { name: "放鬆時刻", type: "special", desc: "去夜市不但能吃東西，還能放鬆心情 [cite: 85, 106]", culture: 15, fullness: -10 }
+    ];
+
+    let playerPos = 0;
+    let culturePoints = 0;
+    let fullnessPoints = 0;
+
+    // 初始化棋盤 (環狀 5x5)
+    function initBoard() {
+        const board = document.getElementById('board');
+        const posMap = [
+            [0,0], [0,1], [0,2], [0,3], [0,4],
+            [1,4], [2,4], [3,4], [4,4],
+            [4,3], [4,2], [4,1], [4,0],
+            [3,0], [2,0], [1,0]
+        ];
+
+        cellsData.forEach((data, i) => {
+            const cell = document.createElement('div');
+            cell.className = `cell ${data.type}`;
+            cell.style.gridRow = posMap[i][0] + 1;
+            cell.style.gridColumn = posMap[i][1] + 1;
+            cell.innerHTML = `<div>${data.name}</div>`;
+            board.appendChild(cell);
+        });
+        updatePlayerUI();
+    }
+
+    function updatePlayerUI() {
+        const posMap = [
+            [0,0], [0,1], [0,2], [0,3], [0,4],
+            [1,4], [2,4], [3,4], [4,4],
+            [4,3], [4,2], [4,1], [4,0],
+            [3,0], [2,0], [1,0]
+        ];
+        const p = document.getElementById('player');
+        const cellSize = document.querySelector('.cell').offsetWidth;
+        p.style.top = (posMap[playerPos][0] * (cellSize + 5) + 15) + 'px';
+        p.style.left = (posMap[playerPos][1] * (cellSize + 5) + 15) + 'px';
+        
+        document.getElementById('fullness').innerText = fullnessPoints;
+        document.getElementById('culture').innerText = culturePoints;
+        document.getElementById('location').innerText = cellsData[playerPos].name;
+    }
+
+    function rollDice() {
+        const btn = document.getElementById('dice-btn');
+        btn.disabled = true;
+        const roll = Math.floor(Math.random() * 3) + 1; // 1-3 步方便學習
+        document.getElementById('dice-result').innerText = `你擲出了 ${roll} 點！`;
+        
+        let steps = 0;
+        const interval = setInterval(() => {
+            playerPos = (playerPos + 1) % cellsData.length;
+            updatePlayerUI();
+            steps++;
+            if (steps === roll) {
+                clearInterval(interval);
+                setTimeout(() => handleLanding(), 500);
+            }
+        }, 300);
+    }
+
+    function handleLanding() {
+        const data = cellsData[playerPos];
+        const modal = document.getElementById('modal');
+        const overlay = document.getElementById('overlay');
+        const title = document.getElementById('modal-title');
+        const content = document.getElementById('modal-content');
+        const options = document.getElementById('modal-options');
+
+        title.innerText = data.name;
+        content.innerHTML = `<p>${data.desc}</p>`;
+        options.innerHTML = '';
+
+        if (data.question) {
+            content.innerHTML += `<p><strong>挑戰：${data.question}</strong></p>`;
+            data.options.forEach((opt, index) => {
+                const b = document.createElement('button');
+                b.className = 'option-btn';
+                b.innerText = opt;
+                b.onclick = () => checkAnswer(index === data.correct);
+                options.appendChild(b);
+            });
+        } else if (data.options) {
+            content.innerHTML += `<p><strong>語法重組挑戰：</strong></p>`;
+            data.options.forEach((opt, index) => {
+                const b = document.createElement('button');
+                b.className = 'option-btn';
+                b.innerText = opt;
+                b.onclick = () => checkAnswer(index === data.correct);
+                options.appendChild(b);
+            });
+        } else {
+            const b = document.createElement('button');
+            b.className = 'option-btn';
+            b.innerText = "知道了！";
+            b.onclick = () => {
+                culturePoints += (data.culture || 0);
+                fullnessPoints += (data.fullness || 0);
+                closeModal();
+            };
+            options.appendChild(b);
+        }
+
+        modal.style.display = 'block';
+        overlay.style.display = 'block';
+    }
+
+    function checkAnswer(isCorrect) {
+        if (isCorrect) {
+            alert("答對了！獲得文化積分 20 點 [cite: 21]");
+            culturePoints += 20;
+        } else {
+            alert("可惜選錯了，再接再厲！");
+        }
+        closeModal();
+    }
+
+    function closeModal() {
+        document.getElementById('modal').style.display = 'none';
+        document.getElementById('overlay').style.display = 'none';
+        document.getElementById('dice-btn').disabled = false;
+        updatePlayerUI();
+        
+        if (fullnessPoints >= 100) {
+            alert("你吃太飽了！獲取「美食家」稱號。 [cite: 63]");
+            fullnessPoints = 0;
+        }
+    }
+
+    window.onload = initBoard;
+</script>
+
+</body>
+</html>
